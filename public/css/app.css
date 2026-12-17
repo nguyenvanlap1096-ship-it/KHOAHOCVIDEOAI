@@ -1220,3 +1220,7 @@ html { transition: background-color .2s var(--ease); }
 .form-section { margin: 8px 0 0; font-size: 17px; font-weight: 600; padding-top: 4px; }
 .form-section + .field-row, .form-section-note { margin-top: -6px; }
 .form-section:not(:first-of-type) { border-top: 1px solid var(--border); padding-top: 20px; }
+
+/* Đơn đã thanh toán trên trang bán → kích hoạt ngay */
+.sale-order-note{display:flex;flex-direction:column;gap:4px;margin:6px 0 14px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,#12a150 12%,transparent);border:1px solid color-mix(in srgb,#12a150 40%,transparent);font-size:14px;line-height:1.5}
+.sale-order-note strong{color:#0f8a44}

@@ -6,6 +6,7 @@ const { safeNext } = require('../middleware/auth');
 const { getSettings, supportInfo } = require('../services/settings');
 const { museConfig } = require('../services/muse');
 const { normalizePhone, phoneEmail } = require('../helpers');
+const { normalizeOrderCode, verifySaleOrder, isOrderUsed, markOrderUsed } = require('../services/sale-orders');
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -48,10 +49,11 @@ router.post('/login', limiter, async (req, res) => {
 
 router.get('/register', (req, res) => {
   if (req.user) return res.redirect('/');
-  res.render('auth/register', { title: 'Tạo tài khoản', values: {}, errors: {}, next: safeNext(req.query.next) });
+  res.render('auth/register', { title: 'Tạo tài khoản', values: {}, errors: {}, next: safeNext(req.query.next), order: normalizeOrderCode(req.query.order) });
 });
 
 // Đăng ký bằng số điện thoại → tài khoản ở trạng thái "chờ duyệt", admin xác nhận đúng học viên mới cho vào học.
+// Có mã đơn đã thanh toán trên trang bán (?order=KH...) + đúng số điện thoại lúc mua → kích hoạt ngay.
 router.post('/register', limiter, async (req, res) => {
   const values = {
     name: String(req.body.name || '').trim(),
@@ -59,22 +61,63 @@ router.post('/register', limiter, async (req, res) => {
   };
   const password = String(req.body.password || '');
   const next = safeNext(req.body.next);
+  const order = normalizeOrderCode(req.body.order);
   const errors = {};
   const phone = normalizePhone(values.phone);
+  const render = (status = 400) => res.status(status).render('auth/register', { title: 'Tạo tài khoản', values, errors, next, order });
   if (values.name.length < 2 || values.name.length > 120) errors.name = 'Họ tên cần từ 2 đến 120 ký tự.';
   if (!phone) errors.phone = 'Số điện thoại không hợp lệ (10 số, ví dụ 0901 234 567).';
   if (password.length < 8) errors.password = 'Mật khẩu cần ít nhất 8 ký tự.';
   else if (password !== String(req.body.password_confirm || '')) errors.password_confirm = 'Mật khẩu nhập lại không khớp.';
-  const existing = phone && await db.get('SELECT status FROM users WHERE email = ?', [phoneEmail(phone)]);
-  if (existing) {
-    errors.phone = existing.status === 'active'
-      ? 'Số điện thoại này đã có tài khoản. Hãy đăng nhập.'
-      : 'Số điện thoại này đã đăng ký và đang chờ duyệt.';
+  if (Object.keys(errors).length) return render();
+
+  const existing = await db.get('SELECT id, status FROM users WHERE email = ?', [phoneEmail(phone)]);
+  if (existing && existing.status === 'active') {
+    errors.phone = 'Số điện thoại này đã có tài khoản. Hãy đăng nhập.';
+    return render();
   }
-  if (Object.keys(errors).length) {
-    return res.status(400).render('auth/register', { title: 'Tạo tài khoản', values, errors, next });
+
+  // Kiểm tra đơn đã thanh toán trên trang bán
+  let paidOrder = false;
+  if (order) {
+    const v = await verifySaleOrder(order, phone);
+    if (v.ok && v.paid && !v.phoneMatch) {
+      errors.phone = `Số này không khớp với số điện thoại đã dùng khi mua (đơn ${order}). Hãy nhập đúng số đó để được kích hoạt ngay.`;
+      return render();
+    }
+    if (v.ok && v.paid && v.phoneMatch) {
+      if (await isOrderUsed(order)) {
+        errors.form = `Đơn ${order} đã được dùng để kích hoạt một tài khoản. Hãy đăng nhập, hoặc liên hệ Zalo hỗ trợ.`;
+        return render();
+      }
+      paidOrder = true;
+    }
   }
+
   const hash = await bcrypt.hash(password, 12);
+  if (paidOrder) {
+    let userId;
+    if (existing) {
+      // Đã đăng ký trước đó (đang chờ duyệt) → kích hoạt luôn tài khoản đó với mật khẩu vừa nhập
+      await db.run("UPDATE users SET name = ?, password_hash = ?, status = 'active', muse_enabled = 1 WHERE id = ?", [values.name, hash, existing.id]);
+      userId = existing.id;
+    } else {
+      const r = await db.run(
+        "INSERT INTO users (name, email, password_hash, role, status, muse_enabled) VALUES (?, ?, ?, 'student', 'active', 1)",
+        [values.name, phoneEmail(phone), hash],
+      );
+      userId = r.insertId || (await db.get('SELECT id FROM users WHERE email = ?', [phoneEmail(phone)])).id;
+    }
+    await markOrderUsed(order, userId);
+    await logIn(req, { id: userId });
+    return res.redirect('/');
+  }
+
+  // Không có đơn hợp lệ → đăng ký như cũ, chờ quản trị viên duyệt
+  if (existing) {
+    errors.phone = 'Số điện thoại này đã đăng ký và đang chờ duyệt.';
+    return render();
+  }
   await db.run(
     "INSERT INTO users (name, email, password_hash, role, status, muse_enabled) VALUES (?, ?, ?, 'student', 'pending', ?)",
     [values.name, phoneEmail(phone), hash, museConfig(await getSettings()).autoNew ? 1 : 0],

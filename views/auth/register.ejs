@@ -12,11 +12,21 @@
   <div class="auth-card card">
     <img class="brand-logo" src="<%= siteLogo %>" alt="" width="44" height="44">
     <h1>Tạo tài khoản</h1>
-    <p class="muted">Đăng ký bằng số điện thoại. Tài khoản được kích hoạt sau khi quản trị viên xác nhận bạn là học viên của khóa học.</p>
+    <% const saleOrder = typeof order !== 'undefined' ? order : ''; %>
+    <% if (saleOrder) { %>
+      <div class="sale-order-note">
+        <strong>✓ Đơn <%= saleOrder %> đã thanh toán</strong>
+        <span>Đăng ký bằng <b>đúng số điện thoại bạn đã điền khi mua</b> — tài khoản được kích hoạt ngay, vào học luôn.</span>
+      </div>
+    <% } else { %>
+      <p class="muted">Đăng ký bằng số điện thoại. Tài khoản được kích hoạt sau khi quản trị viên xác nhận bạn là học viên của khóa học.</p>
+    <% } %>
+    <% if (errors.form) { %><p class="field-error" role="alert"><%= errors.form %></p><% } %>
 
     <form method="post" action="/register" class="form" novalidate>
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <input type="hidden" name="next" value="<%= next %>">
+      <% if (saleOrder) { %><input type="hidden" name="order" value="<%= saleOrder %>"><% } %>
       <% fields.forEach((f, i) => { const err = errors[f.name]; %>
         <div class="field <%= err ? 'has-error' : '' %>">
           <label for="<%= f.name %>"><%= f.label %></label>
