@@ -12,8 +12,13 @@
   <div class="auth-card card">
     <img class="brand-logo" src="<%= siteLogo %>" alt="" width="44" height="44">
     <h1>Tạo tài khoản</h1>
-    <% const saleOrder = typeof order !== 'undefined' ? order : ''; %>
-    <% if (saleOrder) { %>
+    <% const saleOrder = typeof order !== 'undefined' ? order : ''; const saleState = typeof orderState !== 'undefined' ? orderState : ''; %>
+    <% if (saleOrder && saleState === 'unpaid') { %>
+      <div class="sale-order-note sale-order-wait">
+        <strong>Đơn <%= saleOrder %> chưa được xác nhận thanh toán</strong>
+        <span>Nếu bạn vừa chuyển khoản, đợi vài giây rồi tải lại trang này. Vẫn đăng ký được, tài khoản sẽ chờ duyệt.</span>
+      </div>
+    <% } else if (saleOrder) { %>
       <div class="sale-order-note">
         <strong>✓ Đơn <%= saleOrder %> đã thanh toán</strong>
         <span>Đăng ký bằng <b>đúng số điện thoại bạn đã điền khi mua</b> — tài khoản được kích hoạt ngay, vào học luôn.</span>

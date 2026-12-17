@@ -47,9 +47,17 @@ router.post('/login', limiter, async (req, res) => {
   res.redirect(next);
 });
 
-router.get('/register', (req, res) => {
+router.get('/register', async (req, res) => {
   if (req.user) return res.redirect('/');
-  res.render('auth/register', { title: 'Tạo tài khoản', values: {}, errors: {}, next: safeNext(req.query.next), order: normalizeOrderCode(req.query.order) });
+  // Có mã đơn từ trang bán → hỏi trước đơn đã thanh toán chưa để hiện đúng thông báo
+  let order = normalizeOrderCode(req.query.order);
+  let orderState = '';
+  if (order) {
+    const v = await verifySaleOrder(order, '');
+    orderState = v.ok && v.paid ? 'paid' : (v.ok && v.found ? 'unpaid' : '');
+    if (!orderState) order = '';
+  }
+  res.render('auth/register', { title: 'Tạo tài khoản', values: {}, errors: {}, next: safeNext(req.query.next), order, orderState });
 });
 
 // Đăng ký bằng số điện thoại → tài khoản ở trạng thái "chờ duyệt", admin xác nhận đúng học viên mới cho vào học.
@@ -64,7 +72,7 @@ router.post('/register', limiter, async (req, res) => {
   const order = normalizeOrderCode(req.body.order);
   const errors = {};
   const phone = normalizePhone(values.phone);
-  const render = (status = 400) => res.status(status).render('auth/register', { title: 'Tạo tài khoản', values, errors, next, order });
+  const render = (status = 400) => res.status(status).render('auth/register', { title: 'Tạo tài khoản', values, errors, next, order, orderState: order ? 'paid' : '' });
   if (values.name.length < 2 || values.name.length > 120) errors.name = 'Họ tên cần từ 2 đến 120 ký tự.';
   if (!phone) errors.phone = 'Số điện thoại không hợp lệ (10 số, ví dụ 0901 234 567).';
   if (password.length < 8) errors.password = 'Mật khẩu cần ít nhất 8 ký tự.';

@@ -1224,3 +1224,5 @@ html { transition: background-color .2s var(--ease); }
 /* Đơn đã thanh toán trên trang bán → kích hoạt ngay */
 .sale-order-note{display:flex;flex-direction:column;gap:4px;margin:6px 0 14px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,#12a150 12%,transparent);border:1px solid color-mix(in srgb,#12a150 40%,transparent);font-size:14px;line-height:1.5}
 .sale-order-note strong{color:#0f8a44}
+.sale-order-wait{background:color-mix(in srgb,#E8890C 12%,transparent);border-color:color-mix(in srgb,#E8890C 45%,transparent)}
+.sale-order-wait strong{color:#b45309}
