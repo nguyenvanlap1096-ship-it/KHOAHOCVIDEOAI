@@ -6,7 +6,7 @@ const { safeNext } = require('../middleware/auth');
 const { getSettings, supportInfo } = require('../services/settings');
 const { museConfig } = require('../services/muse');
 const { normalizePhone, phoneEmail } = require('../helpers');
-const { normalizeOrderCode, verifySaleOrder, isOrderUsed, markOrderUsed } = require('../services/sale-orders');
+const { normalizeOrderCode, verifySaleOrder, isOrderUsed, markOrderUsed, fetchSaleAccount } = require('../services/sale-orders');
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -27,6 +27,56 @@ function logIn(req, user) {
     });
   });
 }
+
+// Khách vừa thanh toán trên trang bán bấm "Vào học ngay" → tự tạo tài khoản (SĐT + mật khẩu tạo sẵn),
+// đăng nhập luôn và đưa vào lớp học. Không cần đăng ký, không cần chờ duyệt.
+const ENTER_DAYS = 7; // link tự đăng nhập dùng được trong 7 ngày sau khi trả tiền
+router.get('/vao-hoc', limiter, async (req, res) => {
+  const order = normalizeOrderCode(req.query.order);
+  if (!order) return res.redirect('/login');
+  const acc = await fetchSaleAccount(order);
+  if (!acc.ok) {
+    req.flash('error', 'Hệ thống đang bận, vui lòng tải lại trang sau vài giây hoặc nhắn Zalo hỗ trợ.');
+    return res.redirect('/login');
+  }
+  if (!acc.paid) {
+    req.flash('error', `Đơn ${order} chưa được xác nhận thanh toán. Khi tiền về, trang thanh toán sẽ hiện nút vào học.`);
+    return res.redirect('/login');
+  }
+  const phone = normalizePhone(acc.phone);
+  if (!phone || !acc.pass) return res.redirect('/login');
+  const email = phoneEmail(phone);
+  const used = await isOrderUsed(order);
+  if (used && acc.paidAt && Date.now() - acc.paidAt > ENTER_DAYS * 86400000) {
+    req.flash('error', 'Đơn này đã kích hoạt. Hãy đăng nhập bằng số điện thoại và mật khẩu.');
+    return res.redirect('/login');
+  }
+
+  let user = await db.get('SELECT id, status FROM users WHERE email = ?', [email]);
+  let newPass = false;
+  if (!user) {
+    const r = await db.run(
+      "INSERT INTO users (name, email, password_hash, role, status, muse_enabled) VALUES (?, ?, ?, 'student', 'active', 1)",
+      [String(acc.name || 'Học viên').slice(0, 120), email, await bcrypt.hash(String(acc.pass), 12)],
+    );
+    user = { id: r.insertId || (await db.get('SELECT id FROM users WHERE email = ?', [email])).id };
+    newPass = true;
+  } else if (!used && user.status !== 'active') {
+    // Đã đăng ký trước đó (đang chờ duyệt) → kích hoạt, dùng mật khẩu tạo sẵn hiện trên trang thanh toán
+    await db.run("UPDATE users SET status = 'active', muse_enabled = 1, password_hash = ? WHERE id = ?", [await bcrypt.hash(String(acc.pass), 12), user.id]);
+    newPass = true;
+  } else {
+    await db.run("UPDATE users SET status = 'active', muse_enabled = 1 WHERE id = ?", [user.id]);
+  }
+  await markOrderUsed(order, user.id);
+  await logIn(req, user);
+  if (!used) {
+    req.flash('success', newPass
+      ? `Chào mừng bạn vào học! Lần sau đăng nhập bằng số điện thoại ${phone} và mật khẩu ${acc.pass} (đổi được trong mục Tài khoản).`
+      : 'Chào mừng bạn vào học! Tài khoản của bạn đã được mở toàn bộ hướng dẫn.');
+  }
+  return res.redirect('/');
+});
 
 router.get('/login', (req, res) => {
   if (req.user) return res.redirect('/');

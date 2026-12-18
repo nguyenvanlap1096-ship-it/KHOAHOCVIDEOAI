@@ -39,4 +39,20 @@ async function markOrderUsed(code, userId) {
   await db.run('INSERT INTO settings (name, value) VALUES (?, ?)', [usedKey(code), JSON.stringify({ userId, at: new Date().toISOString() })]);
 }
 
-module.exports = { SALES_SITE, normalizeOrderCode, verifySaleOrder, isOrderUsed, markOrderUsed };
+// Lấy thông tin tài khoản tạo sẵn của đơn đã trả (số điện thoại, mật khẩu) để vào học ngay.
+async function fetchSaleAccount(code) {
+  try {
+    const res = await fetch(`${SALES_SITE}/api/orders/${encodeURIComponent(code)}/account`, {
+      signal: AbortSignal.timeout(6000), headers: { accept: 'application/json' },
+    });
+    if (res.status === 404) return { ok: true, paid: false };
+    if (!res.ok) return { ok: false };
+    const d = await res.json();
+    return { ok: true, ...d };
+  } catch (err) {
+    console.error('[sale-orders] Không lấy được tài khoản của đơn', code, err.message);
+    return { ok: false };
+  }
+}
+
+module.exports = { SALES_SITE, normalizeOrderCode, verifySaleOrder, isOrderUsed, markOrderUsed, fetchSaleAccount };
