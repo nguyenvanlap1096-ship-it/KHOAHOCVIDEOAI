@@ -1226,3 +1226,4 @@ html { transition: background-color .2s var(--ease); }
 .sale-order-note strong{color:#0f8a44}
 .sale-order-wait{background:color-mix(in srgb,#E8890C 12%,transparent);border-color:color-mix(in srgb,#E8890C 45%,transparent)}
 .sale-order-wait strong{color:#b45309}
+.field input[readonly] { background: #f2f4f7; color: #475467; cursor: not-allowed; }

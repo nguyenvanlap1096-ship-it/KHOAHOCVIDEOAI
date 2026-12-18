@@ -8,15 +8,21 @@
     field('password_confirm', 'Nhập lại mật khẩu', 'password', 'new-password'),
   ];
 %>
+<% const lock = typeof lockPhone !== 'undefined' && lockPhone; %>
 <div class="auth-wrap">
   <div class="auth-card card">
     <img class="brand-logo" src="<%= siteLogo %>" alt="" width="44" height="44">
-    <h1>Tạo tài khoản</h1>
+    <h1><%= lock ? 'Đặt mật khẩu để vào học' : 'Tạo tài khoản' %></h1>
     <% const saleOrder = typeof order !== 'undefined' ? order : ''; const saleState = typeof orderState !== 'undefined' ? orderState : ''; %>
     <% if (saleOrder && saleState === 'unpaid') { %>
       <div class="sale-order-note sale-order-wait">
         <strong>Đơn <%= saleOrder %> chưa được xác nhận thanh toán</strong>
         <span>Nếu bạn vừa chuyển khoản, đợi vài giây rồi tải lại trang này. Vẫn đăng ký được, tài khoản sẽ chờ duyệt.</span>
+      </div>
+    <% } else if (saleOrder && lock) { %>
+      <div class="sale-order-note">
+        <strong>✓ Đơn <%= saleOrder %> đã thanh toán — bước cuối cùng</strong>
+        <span>Họ tên và số điện thoại đã điền sẵn. Bạn chỉ cần <b>đặt mật khẩu</b> rồi bấm “Vào học ngay”. Lần sau đăng nhập bằng số điện thoại + mật khẩu này.</span>
       </div>
     <% } else if (saleOrder) { %>
       <div class="sale-order-note">
@@ -36,15 +42,16 @@
         <div class="field <%= err ? 'has-error' : '' %>">
           <label for="<%= f.name %>"><%= f.label %></label>
           <% if (f.type === 'password') { %><div class="password-wrap"><% } %>
-          <input id="<%= f.name %>" name="<%= f.name %>" type="<%= f.type %>" autocomplete="<%= f.autocomplete %>" required <%- f.type === 'tel' ? 'inputmode="tel" placeholder="09xx xxx xxx"' : '' %>
+          <input id="<%= f.name %>" name="<%= f.name %>" type="<%= f.type %>" autocomplete="<%= f.autocomplete %>" required <%- f.type === 'tel' ? 'inputmode="tel" placeholder="09xx xxx xxx"' : '' %> <%- f.type === 'tel' && lock ? 'readonly' : '' %>
                  <% if (f.type !== 'password') { %>value="<%= values[f.name] || '' %>"<% } %>
                  <% if (err || f.hint) { %>aria-describedby="<%= f.name %>-msg"<% } %> <%- err ? 'aria-invalid="true"' : '' %>
-                 <%- (i === 0 && !Object.keys(errors).length) || (err && Object.keys(errors)[0] === f.name) ? 'autofocus' : '' %>>
+                 <%- (!lock && i === 0 && !Object.keys(errors).length) || (lock && f.name === 'password' && !Object.keys(errors).length) || (err && Object.keys(errors)[0] === f.name) ? 'autofocus' : '' %>>
           <% if (f.type === 'password') { %><button type="button" class="pw-toggle" data-pw-toggle="<%= f.name %>" aria-label="Hiện mật khẩu"><svg class="i"><use href="#i-eye"/></svg></button></div><% } %>
-          <% if (err) { %><p class="field-error" id="<%= f.name %>-msg"><%= err %></p><% } else if (f.hint) { %><p class="field-hint" id="<%= f.name %>-msg"><%= f.hint %></p><% } %>
+          <% const hint = lock && f.type === 'tel' ? 'Số điện thoại bạn đã điền khi mua — dùng để đăng nhập.' : f.hint; %>
+          <% if (err) { %><p class="field-error" id="<%= f.name %>-msg"><%= err %></p><% } else if (hint) { %><p class="field-hint" id="<%= f.name %>-msg"><%= hint %></p><% } %>
         </div>
       <% }) %>
-      <button class="btn btn-primary btn-lg btn-block" type="submit" data-loading-text="Đang gửi đăng ký...">Đăng ký</button>
+      <button class="btn btn-primary btn-lg btn-block" type="submit" data-loading-text="<%= lock ? 'Đang mở lớp học...' : 'Đang gửi đăng ký...' %>"><%= lock ? 'Vào học ngay →' : 'Đăng ký' %></button>
     </form>
     <p class="auth-alt">Đã có tài khoản? <a href="/login<%= next !== '/' ? '?next=' + encodeURIComponent(next) : '' %>">Đăng nhập</a></p>
   </div>
